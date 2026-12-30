@@ -505,6 +505,45 @@ function splitCategory(category: string): { department: string; courseType: stri
   };
 }
 
+function isJunkText(raw: string): boolean {
+  const compact = raw.replace(/\s+/g, '');
+  if (!compact) return true;
+  // Pure symbols / punctuation
+  if (!/[\p{L}\p{N}]/u.test(compact)) return true;
+  // Repeated single/dual characters (e.g. "aaaa", "1111", "書書書", "哈哈哈")
+  if (compact.length >= 3 && /(.)\1{2,}/u.test(compact)) {
+    const uniqueCount = new Set(Array.from(compact)).size;
+    if (uniqueCount <= 2) return true;
+  }
+  const lower = compact.toLowerCase();
+  // Common keyboard smash / sequential patterns
+  const smashPatterns = [
+    'asdf',
+    'fdsa',
+    'qwer',
+    'rewq',
+    'zxcv',
+    'vcxz',
+    'hjkl',
+    'jkl;',
+    'uiop',
+    'poiu',
+    'dfgh',
+    'fghj',
+    'ghjk',
+    '1234',
+    '4321',
+    '5678',
+    '8765',
+    'abcd',
+    'dcba',
+  ];
+  if (smashPatterns.some((p) => lower.includes(p))) return true;
+  // Long ASCII consonant-only gibberish (e.g. "bcdfgh", "xzwqp")
+  if (/^[a-z]+$/i.test(lower) && lower.length >= 4 && !/[aeiouy]/i.test(lower)) return true;
+  return false;
+}
+
 function validateTextbookPayload(body: Record<string, unknown>) {
   const title = sanitizeString(body.title, 120);
   const category = sanitizeString(body.category, 80) || '資訊工程系｜專業科目';
@@ -523,12 +562,81 @@ function validateTextbookPayload(body: Record<string, unknown>) {
   const coverImage = sanitizeCoverImage(body.coverImage);
   const coverCaption = sanitizeString(body.coverCaption, 120);
 
+  const maxYear = new Date().getFullYear() + 1;
   const errors: Record<string, string> = {};
-  if (!title) errors.title = '後端驗證失敗：請填寫詳細書名。';
-  if (!pubInfo) errors.pubInfo = '後端驗證失敗：請填寫出版年份或出版社。';
-  if (!edition) errors.edition = '後端驗證失敗：請填寫版本或版次。';
-  if (!priceLabel) errors.priceLabel = '後端驗證失敗：請填寫價格或轉贈方式。';
-  if (!condition) errors.condition = '後端驗證失敗：請簡述書況與筆記程度。';
+
+  if (!title) {
+    errors.title = '後端驗證失敗：請填寫詳細書名。';
+  } else if (title.length < 2 || /^\d+$/.test(title.replace(/\s+/g, '')) || isJunkText(title)) {
+    errors.title = '後端驗證失敗：請輸入正確的書名（不可為純數字、過短或亂碼）。';
+  }
+
+  if (!pubInfo) {
+    errors.pubInfo = '後端驗證失敗：請填寫出版年份或出版社。';
+  } else {
+    const yearMatch = pubInfo.match(/\b(\d{4})\b/);
+    const yearNum = yearMatch ? Number(yearMatch[1]) : 0;
+    const publisherPart = pubInfo.replace(/\d{4}\s*年?/g, '').replace(/[｜|,，\-/.\s]+/g, '');
+    if (!yearMatch || yearNum < 1950 || yearNum > maxYear) {
+      errors.pubInfo = `後端驗證失敗：請包含有效出版年份（1950–${maxYear}），例如：2024 年｜全華圖書。`;
+    } else if (publisherPart.length < 2 || isJunkText(publisherPart)) {
+      errors.pubInfo = '後端驗證失敗：請填寫正確的出版社名稱（例如：2024 年｜全華圖書）。';
+    }
+  }
+
+  if (!edition) {
+    errors.edition = '後端驗證失敗：請填寫版本或版次。';
+  } else if (
+    edition.length < 2 ||
+    isJunkText(edition) ||
+    !(/(版|印|冊|卷|上|下|修訂|精裝|平裝|ed|edition|vol|\d+\s*e\b)/i.test(edition))
+  ) {
+    errors.edition = '後端驗證失敗：版次格式不正確（請輸入如「第 5 版」或「5e」）。';
+  }
+
+  if (!priceLabel) {
+    errors.priceLabel = '後端驗證失敗：請填寫價格或轉贈方式。';
+  } else {
+    const isFreeKeyword = /^(免費轉贈|免費|轉贈|贈送|面議|交換)$/.test(priceLabel);
+    const numMatch = priceLabel.match(/^(?:NT\$|NTD|\$)?\s*(\d{1,5})\s*元?$/i);
+    if (!isFreeKeyword) {
+      if (!numMatch) {
+        errors.priceLabel = '後端驗證失敗：請填寫「免費轉贈／面議」或有效金額（例如：NT$ 250）。';
+      } else {
+        const amount = Number(numMatch[1]);
+        if (amount < 0 || amount > 10000) {
+          errors.priceLabel = '後端驗證失敗：金額需介於 0 至 10,000 元之間。';
+        }
+      }
+    }
+  }
+
+  if (isbn) {
+    const cleanedIsbn = isbn.replace(/[-\s]/g, '');
+    if (!/^(?:\d{9}[\dXx]|\d{13})$/.test(cleanedIsbn)) {
+      errors.isbn = '後端驗證失敗：ISBN 格式不正確（應為 10 碼或 13 碼數字，如 978-986-503-821-4）。';
+    }
+  }
+
+  if (instructor) {
+    if (
+      instructor.length < 2 ||
+      /^\d+$/.test(instructor.replace(/\s+/g, '')) ||
+      isJunkText(instructor)
+    ) {
+      errors.instructor = '後端驗證失敗：請輸入正確的教師姓名（不可為純數字或亂碼）。';
+    }
+  }
+
+  if (!condition) {
+    errors.condition = '後端驗證失敗：請簡述書況與筆記程度。';
+  } else if (
+    condition.length < 6 ||
+    /^\d+$/.test(condition.replace(/\s+/g, '')) ||
+    isJunkText(condition)
+  ) {
+    errors.condition = '後端驗證失敗：書況說明至少需 6 個字且不可為亂碼或重複字元。';
+  }
 
   return {
     errors,
@@ -857,6 +965,10 @@ async function createApp() {
       res.status(400).json({ error: '後端驗證失敗：請選擇面交地點與時段。' });
       return;
     }
+    if (message && isJunkText(message)) {
+      res.status(400).json({ error: '後端驗證失敗：備註內容不可為亂碼或重複字元。' });
+      return;
+    }
 
     const reqId = `req-${Date.now()}`;
     const code = `RS-${String(Math.floor(1000 + Math.random() * 9000))}`;
@@ -928,6 +1040,10 @@ async function createApp() {
     const text = sanitizeString(req.body?.text, 500);
     if (!text) {
       res.status(400).json({ error: '後端驗證失敗：請輸入訊息內容。' });
+      return;
+    }
+    if (isJunkText(text)) {
+      res.status(400).json({ error: '後端驗證失敗：請輸入有意義的對話內容，不可為亂碼或重複字元。' });
       return;
     }
     if (req.body?.simulateFail === true) {
@@ -1027,6 +1143,10 @@ async function createApp() {
 
     if (!description) {
       res.status(400).json({ error: '後端驗證失敗：請填寫問題說明。' });
+      return;
+    }
+    if (description.length < 5 || isJunkText(description)) {
+      res.status(400).json({ error: '後端驗證失敗：問題說明至少需 5 個字且不可為亂碼或重複字元。' });
       return;
     }
 

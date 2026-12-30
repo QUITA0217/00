@@ -22,6 +22,8 @@ interface FormErrors {
   pubInfo?: string;
   edition?: string;
   priceLabel?: string;
+  isbn?: string;
+  instructor?: string;
   condition?: string;
 }
 
@@ -290,10 +292,24 @@ export const ReleaseFormScreen: React.FC<ReleaseFormScreenProps> = ({
             <input
               type="text"
               value={isbn}
-              onChange={(e) => setIsbn(e.target.value)}
+              onChange={(e) => {
+                setIsbn(e.target.value);
+                if (errors.isbn) setErrors((prev) => ({ ...prev, isbn: undefined }));
+              }}
               placeholder="例如：978-986-503-821-4"
-              className="w-full min-h-[44px] px-4 py-2 rounded-md bg-surface border border-outline text-body-md text-on-surface placeholder:text-outline tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              aria-invalid={Boolean(errors.isbn)}
+              className={`w-full min-h-[44px] px-4 py-2 rounded-md text-body-md text-on-surface placeholder:text-outline tabular-nums focus:outline-none focus:ring-2 ${
+                errors.isbn
+                  ? 'bg-error-container border border-error focus:border-error focus:ring-error'
+                  : 'bg-surface border border-outline focus:border-primary focus:ring-primary'
+              }`}
             />
+            {errors.isbn && (
+              <span role="alert" className="inline-flex items-center gap-1 text-body-sm text-error">
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{errors.isbn}</span>
+              </span>
+            )}
           </label>
 
           <label className="flex flex-col gap-1.5">
@@ -331,10 +347,24 @@ export const ReleaseFormScreen: React.FC<ReleaseFormScreenProps> = ({
             <input
               type="text"
               value={instructor}
-              onChange={(e) => setInstructor(e.target.value)}
+              onChange={(e) => {
+                setInstructor(e.target.value);
+                if (errors.instructor) setErrors((prev) => ({ ...prev, instructor: undefined }));
+              }}
               placeholder="選填，僅專業科目需要補充時填寫"
-              className="w-full min-h-[44px] px-4 py-2 rounded-md bg-surface border border-outline text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary"
+              aria-invalid={Boolean(errors.instructor)}
+              className={`w-full min-h-[44px] px-4 py-2 rounded-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 ${
+                errors.instructor
+                  ? 'bg-error-container border border-error focus:border-error focus:ring-error'
+                  : 'bg-surface border border-outline focus:border-primary focus:ring-primary'
+              }`}
             />
+            {errors.instructor && (
+              <span role="alert" className="inline-flex items-center gap-1 text-body-sm text-error">
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{errors.instructor}</span>
+              </span>
+            )}
           </label>
 
           <label className="md:col-span-2 flex flex-col gap-1.5">
