@@ -1,0 +1,6 @@
+{
+  "name": "校園二手教科書查詢平台",
+  "description": "協助校內同學快速查詢、篩選、檢視書況與釋出二手教科書的查詢平台。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
